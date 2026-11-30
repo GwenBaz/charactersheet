@@ -27,7 +27,7 @@
 --   updated_at    TEXT  -- ISO 8601 UTC
 --   content_hash  TEXT  -- SHA-256 du contenu (hors ces 4 colonnes) : détecte les conflits à l'import
 
-CREATE TABLE schema_info (
+CREATE TABLE IF NOT EXISTS schema_info (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 ) STRICT;
@@ -45,7 +45,7 @@ CREATE TABLE schema_info (
 -- =====================================================================
 
 -- ---------- Langues (page 2 « Langues ») ----------
-CREATE TABLE language (
+CREATE TABLE IF NOT EXISTS language (
     id           TEXT PRIMARY KEY,
     name         TEXT NOT NULL,
     script       TEXT,                 -- alphabet (draconique, elfique…)
@@ -54,7 +54,7 @@ CREATE TABLE language (
 ) STRICT;
 
 -- ---------- Compétences (page 1) ----------
-CREATE TABLE skill (
+CREATE TABLE IF NOT EXISTS skill (
     id                   TEXT PRIMARY KEY,
     name                 TEXT NOT NULL,
     ability              TEXT CHECK (ability IN ('str','dex','con','int','wis','cha')),  -- NULL pour Langue
@@ -66,7 +66,7 @@ CREATE TABLE skill (
 ) STRICT;
 
 -- colonne « bonus de synergie » : 5 degrés dans source → +2 dans cible
-CREATE TABLE skill_synergy (
+CREATE TABLE IF NOT EXISTS skill_synergy (
     source_skill_id  TEXT NOT NULL REFERENCES skill(id) ON DELETE CASCADE,
     target_skill_id  TEXT NOT NULL REFERENCES skill(id) ON DELETE CASCADE,
     min_ranks        INTEGER NOT NULL DEFAULT 5,
@@ -79,7 +79,7 @@ CREATE TABLE skill_synergy (
 -- Pas de clé étrangère : les effets citent la situation par son nom (EFFETS.md, 5.1).
 -- Une condition absente de cette table reste une situation « libre », cochable quand même.
 -- Les situations cochées ne sont pas enregistrées : c'est un état de l'écran.
-CREATE TABLE situation (
+CREATE TABLE IF NOT EXISTS situation (
     id           TEXT PRIMARY KEY,     -- UUID v5 de "situation/<slug du nom>"
     name         TEXT NOT NULL,        -- « Bout portant »
     description  TEXT,                 -- « cible à 9 m ou moins » : infobulle du menu
@@ -88,7 +88,7 @@ CREATE TABLE situation (
 
 -- ---------- Capacités : dons, aptitudes de classe, traits raciaux (pages 3 et 4) ----------
 -- Une seule table (comme ton feats.sql) : même forme « nom + description + effets ».
-CREATE TABLE feature (
+CREATE TABLE IF NOT EXISTS feature (
     id             TEXT PRIMARY KEY,
     name           TEXT NOT NULL,
     kind           TEXT NOT NULL CHECK (kind IN ('feat','class_feature','racial_trait')),
@@ -103,7 +103,7 @@ CREATE TABLE feature (
 ) STRICT;
 
 -- ---------- Races ----------
-CREATE TABLE race (
+CREATE TABLE IF NOT EXISTS race (
     id                  TEXT PRIMARY KEY,
     name                TEXT NOT NULL,
     size                TEXT NOT NULL DEFAULT 'medium'
@@ -118,13 +118,13 @@ CREATE TABLE race (
     source TEXT, author TEXT, updated_at TEXT, content_hash TEXT
 ) STRICT;
 
-CREATE TABLE race_feature (               -- traits raciaux
+CREATE TABLE IF NOT EXISTS race_feature (               -- traits raciaux
     race_id     TEXT NOT NULL REFERENCES race(id) ON DELETE CASCADE,
     feature_id  TEXT NOT NULL REFERENCES feature(id),
     PRIMARY KEY (race_id, feature_id)
 ) STRICT;
 
-CREATE TABLE race_language (
+CREATE TABLE IF NOT EXISTS race_language (
     race_id      TEXT NOT NULL REFERENCES race(id) ON DELETE CASCADE,
     language_id  TEXT NOT NULL REFERENCES language(id),
     automatic    INTEGER NOT NULL CHECK (automatic IN (0,1)),  -- 1 = de départ, 0 = supplémentaire au choix
@@ -132,7 +132,7 @@ CREATE TABLE race_language (
 ) STRICT;
 
 -- ---------- Classes ----------
-CREATE TABLE class (
+CREATE TABLE IF NOT EXISTS class (
     id               TEXT PRIMARY KEY,
     name             TEXT NOT NULL,
     hit_die          INTEGER NOT NULL CHECK (hit_die IN (4,6,8,10,12)),
@@ -150,7 +150,7 @@ CREATE TABLE class (
 ) STRICT;
 
 -- ton class_progressions, sans id propre
-CREATE TABLE class_level (
+CREATE TABLE IF NOT EXISTS class_level (
     class_id           TEXT NOT NULL REFERENCES class(id) ON DELETE CASCADE,
     level              INTEGER NOT NULL CHECK (level BETWEEN 1 AND 20),
     base_attack_bonus  INTEGER NOT NULL,   -- premier bonus ; les attaques multiples se calculent
@@ -161,7 +161,7 @@ CREATE TABLE class_level (
 ) STRICT;
 
 -- sorts par jour / connus (page 3) : une ligne par niveau de sort plutôt que 10 colonnes
-CREATE TABLE class_spell_slots (
+CREATE TABLE IF NOT EXISTS class_spell_slots (
     class_id     TEXT NOT NULL REFERENCES class(id) ON DELETE CASCADE,
     class_level  INTEGER NOT NULL CHECK (class_level BETWEEN 1 AND 20),
     spell_level  INTEGER NOT NULL CHECK (spell_level BETWEEN 0 AND 9),
@@ -170,7 +170,7 @@ CREATE TABLE class_spell_slots (
     PRIMARY KEY (class_id, class_level, spell_level)
 ) STRICT;
 
-CREATE TABLE class_feature (               -- aptitudes de classe gagnées par niveau
+CREATE TABLE IF NOT EXISTS class_feature (               -- aptitudes de classe gagnées par niveau
     class_id    TEXT NOT NULL REFERENCES class(id) ON DELETE CASCADE,
     level       INTEGER NOT NULL,
     feature_id  TEXT NOT NULL REFERENCES feature(id),
@@ -178,20 +178,20 @@ CREATE TABLE class_feature (               -- aptitudes de classe gagnées par n
     PRIMARY KEY (class_id, level, feature_id)
 ) STRICT;
 
-CREATE TABLE class_skill (                 -- « compétence de classe » (case à cocher)
+CREATE TABLE IF NOT EXISTS class_skill (                 -- « compétence de classe » (case à cocher)
     class_id  TEXT NOT NULL REFERENCES class(id) ON DELETE CASCADE,
     skill_id  TEXT NOT NULL REFERENCES skill(id),
     PRIMARY KEY (class_id, skill_id)
 ) STRICT;
 
 -- ---------- Magie ----------
-CREATE TABLE spell_school (                -- école de prédilection / écoles interdites
+CREATE TABLE IF NOT EXISTS spell_school (                -- école de prédilection / écoles interdites
     id    TEXT PRIMARY KEY,
     name  TEXT NOT NULL,
     source TEXT, author TEXT, updated_at TEXT, content_hash TEXT
 ) STRICT;
 
-CREATE TABLE spell (
+CREATE TABLE IF NOT EXISTS spell (
     id               TEXT PRIMARY KEY,
     name             TEXT NOT NULL,
     school_id        TEXT REFERENCES spell_school(id),
@@ -209,7 +209,7 @@ CREATE TABLE spell (
 ) STRICT;
 
 -- un sort n'a pas le même niveau selon la classe (Ens/Mag 3, Prê 4…)
-CREATE TABLE spell_class_level (
+CREATE TABLE IF NOT EXISTS spell_class_level (
     spell_id  TEXT NOT NULL REFERENCES spell(id) ON DELETE CASCADE,
     class_id  TEXT NOT NULL REFERENCES class(id),
     level     INTEGER NOT NULL CHECK (level BETWEEN 0 AND 9),
@@ -217,7 +217,7 @@ CREATE TABLE spell_class_level (
 ) STRICT;
 
 -- ---------- Objets (pages 2 et 4) ----------
-CREATE TABLE item (
+CREATE TABLE IF NOT EXISTS item (
     id                TEXT PRIMARY KEY,
     name              TEXT NOT NULL,
     category          TEXT NOT NULL CHECK (category IN
@@ -230,7 +230,7 @@ CREATE TABLE item (
     source TEXT, author TEXT, updated_at TEXT, content_hash TEXT
 ) STRICT;
 
-CREATE TABLE weapon (                      -- 1-1 avec item
+CREATE TABLE IF NOT EXISTS weapon (                      -- 1-1 avec item
     item_id            TEXT PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,
     proficiency        TEXT NOT NULL CHECK (proficiency IN ('simple','martial','exotic')),
     wield              TEXT NOT NULL CHECK (wield IN ('light','one_handed','two_handed','ranged')),
@@ -242,7 +242,7 @@ CREATE TABLE weapon (                      -- 1-1 avec item
     damage_type        TEXT            -- « type » : P, C, T, « P ou T »
 ) STRICT;
 
-CREATE TABLE armor (                       -- armures ET boucliers, 1-1 avec item
+CREATE TABLE IF NOT EXISTS armor (                       -- armures ET boucliers, 1-1 avec item
     item_id          TEXT PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,
     armor_type       TEXT NOT NULL CHECK (armor_type IN ('light','medium','heavy','shield')),
     ac_bonus         INTEGER NOT NULL,
@@ -253,7 +253,7 @@ CREATE TABLE armor (                       -- armures ET boucliers, 1-1 avec ite
     speed_6m         REAL              -- … et de 6 m
 ) STRICT;
 
-CREATE TABLE special_property (            -- « propriétés spéciales » : de feu, acérée, de résistance…
+CREATE TABLE IF NOT EXISTS special_property (            -- « propriétés spéciales » : de feu, acérée, de résistance…
     id                 TEXT PRIMARY KEY,
     name               TEXT NOT NULL,
     applies_to         TEXT NOT NULL CHECK (applies_to IN ('weapon','armor','shield','any')),
@@ -268,10 +268,9 @@ CREATE TABLE special_property (            -- « propriétés spéciales » : de
 -- 2. PERSONNAGES (ids UUID v4)
 -- =====================================================================
 
-CREATE TABLE character (
+CREATE TABLE IF NOT EXISTS character (
     id                TEXT PRIMARY KEY,
     name              TEXT NOT NULL,
-    player            TEXT,
     race_id           TEXT REFERENCES race(id),
     alignment         TEXT CHECK (alignment IN ('LB','NB','CB','LN','N','CN','LM','NM','CM')),
     deity             TEXT,
@@ -282,27 +281,24 @@ CREATE TABLE character (
     weight            TEXT,
     -- caractéristiques : valeur tirée, avant race / niveaux / objets.
     -- La « valeur temporaire » de la fiche se calcule : base + character_modifier actifs.
-    str_score         INTEGER NOT NULL DEFAULT 10,
-    dex_score         INTEGER NOT NULL DEFAULT 10,
-    con_score         INTEGER NOT NULL DEFAULT 10,
-    int_score         INTEGER NOT NULL DEFAULT 10,
-    wis_score         INTEGER NOT NULL DEFAULT 10,
-    cha_score         INTEGER NOT NULL DEFAULT 10,
+    str               INTEGER NOT NULL DEFAULT 10,
+    dex               INTEGER NOT NULL DEFAULT 10,
+    con               INTEGER NOT NULL DEFAULT 10,
+    int               INTEGER NOT NULL DEFAULT 10,
+    wis               INTEGER NOT NULL DEFAULT 10,
+    cha               INTEGER NOT NULL DEFAULT 10,
     hp_current        INTEGER,        -- PV max calculé (dés tirés + CON + effets)
-    nonlethal_damage  INTEGER NOT NULL DEFAULT 0,
-    action_points     INTEGER,        -- réserve de points d'action
-    action_dice       TEXT,
     damage_reduction  TEXT,           -- « 5/argent » : saisie libre en v1
     immunities        TEXT,
     coins_cp INTEGER NOT NULL DEFAULT 0, coins_sp INTEGER NOT NULL DEFAULT 0,
     coins_gp INTEGER NOT NULL DEFAULT 0, coins_pp INTEGER NOT NULL DEFAULT 0,
-    notes             TEXT,
+    treasures         TEXT, 
     created_at        TEXT NOT NULL,
     updated_at        TEXT NOT NULL
 ) STRICT;
 
 -- une ligne par niveau gagné : multiclassage, historique, PV tirés
-CREATE TABLE character_level (
+CREATE TABLE IF NOT EXISTS character_level (
     character_id      TEXT NOT NULL REFERENCES character(id) ON DELETE CASCADE,
     level             INTEGER NOT NULL CHECK (level >= 1),   -- niveau global
     class_id          TEXT NOT NULL REFERENCES class(id),
@@ -311,7 +307,7 @@ CREATE TABLE character_level (
     PRIMARY KEY (character_id, level)
 ) STRICT;
 
-CREATE TABLE character_skill (
+CREATE TABLE IF NOT EXISTS character_skill (
     character_id  TEXT NOT NULL REFERENCES character(id) ON DELETE CASCADE,
     skill_id      TEXT NOT NULL REFERENCES skill(id),
     specialty     TEXT NOT NULL DEFAULT '',   -- Profession (marin) ; '' si sans objet
@@ -322,7 +318,7 @@ CREATE TABLE character_skill (
 
 -- dons choisis ; aptitudes de classe et traits raciaux seulement s'ils portent un choix
 -- (Ennemi juré : orques, Style de combat : deux armes) — sinon ils se déduisent
-CREATE TABLE character_feature (
+CREATE TABLE IF NOT EXISTS character_feature (
     character_id  TEXT NOT NULL REFERENCES character(id) ON DELETE CASCADE,
     feature_id    TEXT NOT NULL REFERENCES feature(id),
     choice        TEXT NOT NULL DEFAULT '',   -- Arme de prédilection (épée longue)
@@ -332,14 +328,14 @@ CREATE TABLE character_feature (
     PRIMARY KEY (character_id, feature_id, choice)
 ) STRICT;
 
-CREATE TABLE character_language (
+CREATE TABLE IF NOT EXISTS character_language (
     character_id  TEXT NOT NULL REFERENCES character(id) ON DELETE CASCADE,
     language_id   TEXT NOT NULL REFERENCES language(id),
     PRIMARY KEY (character_id, language_id)
 ) STRICT;
 
 -- inventaire : équipement, armes et armures portées, munitions, récipients, gemmes, objets d'art
-CREATE TABLE character_item (
+CREATE TABLE IF NOT EXISTS character_item (
     id              TEXT PRIMARY KEY,
     character_id    TEXT NOT NULL REFERENCES character(id) ON DELETE CASCADE,
     item_id         TEXT REFERENCES item(id),      -- NULL = objet libre, non référencé
@@ -356,21 +352,21 @@ CREATE TABLE character_item (
     sort_order      INTEGER
 ) STRICT;
 
-CREATE TABLE character_item_property (
+CREATE TABLE IF NOT EXISTS character_item_property (
     character_item_id    TEXT NOT NULL REFERENCES character_item(id) ON DELETE CASCADE,
     special_property_id  TEXT NOT NULL REFERENCES special_property(id),
     PRIMARY KEY (character_item_id, special_property_id)
 ) STRICT;
 
 -- par classe de lanceur du personnage (un multiclassé peut en avoir deux)
-CREATE TABLE character_caster (
+CREATE TABLE IF NOT EXISTS character_caster (
     character_id         TEXT NOT NULL REFERENCES character(id) ON DELETE CASCADE,
     class_id             TEXT NOT NULL REFERENCES class(id),
     specialty_school_id  TEXT REFERENCES spell_school(id),   -- école de prédilection
     PRIMARY KEY (character_id, class_id)
 ) STRICT;
 
-CREATE TABLE character_forbidden_school (
+CREATE TABLE IF NOT EXISTS character_forbidden_school (
     character_id  TEXT NOT NULL,
     class_id      TEXT NOT NULL,
     school_id     TEXT NOT NULL REFERENCES spell_school(id),
@@ -380,7 +376,7 @@ CREATE TABLE character_forbidden_school (
 
 -- sorts connus (grimoire du magicien, sorts de l'ensorceleur…) : la ligne existe = le sort est connu.
 -- Inutile pour une classe à knows_all_spells = 1, qui connaît toute sa liste.
-CREATE TABLE character_spell (
+CREATE TABLE IF NOT EXISTS character_spell (
     character_id  TEXT NOT NULL,
     class_id      TEXT NOT NULL,
     spell_id      TEXT NOT NULL REFERENCES spell(id),
@@ -391,7 +387,7 @@ CREATE TABLE character_spell (
 -- emplacements utilisés depuis le dernier repos, par niveau de sort.
 -- Le nombre d'emplacements se calcule (class_spell_slots + sorts en bonus + école de prédilection) ;
 -- seule l'utilisation se stocke. Ligne absente = rien d'utilisé ; le repos supprime les lignes.
-CREATE TABLE character_spell_slot (
+CREATE TABLE IF NOT EXISTS character_spell_slot (
     character_id  TEXT NOT NULL,
     class_id      TEXT NOT NULL,
     spell_level   INTEGER NOT NULL CHECK (spell_level BETWEEN 0 AND 9),
@@ -401,7 +397,7 @@ CREATE TABLE character_spell_slot (
 ) STRICT;
 
 -- toutes les cases « mod. divers », « mod. temporaire », « modificateur particulier »
-CREATE TABLE character_modifier (
+CREATE TABLE IF NOT EXISTS character_modifier (
     id            TEXT PRIMARY KEY,
     character_id  TEXT NOT NULL REFERENCES character(id) ON DELETE CASCADE,
     effects       TEXT NOT NULL,                 -- 'attack+1:morale, saves+1:morale [contre la terreur]'
@@ -410,6 +406,6 @@ CREATE TABLE character_modifier (
     temporary     INTEGER NOT NULL DEFAULT 0 CHECK (temporary IN (0,1))
 ) STRICT;
 
-CREATE INDEX idx_character_item_character ON character_item(character_id);
-CREATE INDEX idx_character_modifier_character ON character_modifier(character_id);
-CREATE INDEX idx_spell_class_level_class ON spell_class_level(class_id, level);
+CREATE INDEX IF NOT EXISTS idx_character_item_character ON character_item(character_id);
+CREATE INDEX IF NOT EXISTS idx_character_modifier_character ON character_modifier(character_id);
+CREATE INDEX IF NOT EXISTS idx_spell_class_level_class ON spell_class_level(class_id, level);

@@ -1,0 +1,10 @@
+<h1>Fiches de personnage DnD 3.5</h1>
+<h2>Liste des personnages</h2>
+
+<div class="ligne">
+    @for(character of characters() ; track character.id){
+        <app-character-card [character]="character"/>
+    }
+</div>
+
+<button>Créer un personnage</button>

@@ -1,38 +1,45 @@
 # Diagramme de classes du schéma
 
-Une classe par table de `schema.sql` (33 tables). Les diagrammes sont en
-[Mermaid](https://mermaid.js.org/) : ils s'affichent sur GitHub, dans VS Code avec
-l'extension « Markdown Preview Mermaid Support », ou en collant un bloc sur
-<https://mermaid.live>.
+Une classe par table de `schema.sql` (22 tables), plus les parties du document JSON d'un
+personnage. Les diagrammes sont en [Mermaid](https://mermaid.js.org/) : ils s'affichent
+sur GitHub, dans VS Code avec l'extension « Markdown Preview Mermaid Support », ou en
+collant un bloc sur <https://mermaid.live>.
+
+## Deux façons de stocker
+
+- **Le référentiel** (races, classes, compétences, dons, sorts, objets…) est **relationnel** :
+  des tables, des clés étrangères, des ids UUID v5 identiques chez tous les joueurs.
+- **Un personnage est un document JSON**, rangé dans une seule ligne de la table
+  `character` (colonne `data`). Il se charge, se sauvegarde et s'échange en entier. Il
+  cite le référentiel par ses ids, **sans clé étrangère** (section 5).
 
 ## Lire les flèches
 
 | Trait | Sens | En SQL |
 |---|---|---|
-| `A *-- B` (losange plein) | B appartient à A et disparaît avec lui | clé étrangère `ON DELETE CASCADE` |
-| `A o-- B` (losange vide) | B est rangé dans A, mais lui survit | clé étrangère `ON DELETE SET NULL` |
+| `A *-- B` (losange plein) | B appartient à A et disparaît avec lui | clé étrangère `ON DELETE CASCADE`, ou partie imbriquée du document |
 | `A --> B` (flèche pleine) | A fait référence à B ; B ne peut pas être supprimé tant qu'il est utilisé | clé étrangère simple |
-| `A ..> B` (pointillés) | A cite B par son nom dans sa colonne `effects` | **aucune** clé étrangère (voir `EFFETS.md`) |
+| `A ..> B` (pointillés) | A cite B sans que la base le vérifie : par son id dans le document d'un personnage, ou par son nom dans une colonne `effects` | **aucune** clé étrangère |
 
-L'étiquette d'un lien est la colonne qui porte la clé étrangère. Dans les diagrammes
-détaillés, `PK` marque la clé primaire et `FK` une clé étrangère.
+L'étiquette d'un lien est la colonne ou le champ qui porte la référence. Dans les
+diagrammes détaillés, `PK` marque la clé primaire et `FK` une clé étrangère.
 
 Les classes ont le nom de leur table, sauf `class`, qui est un mot réservé de Mermaid :
 elle s'appelle `classe` dans le code des diagrammes, mais s'affiche `class`.
 
-`schema_info` (version du schéma, du slug et du langage des effets, espace de noms des
-ids) n'a aucun lien : elle n'apparaît pas dans les diagrammes.
+`schema_info` (version du schéma, du slug, du langage des effets et du document
+personnage, espace de noms des ids) n'a aucun lien : elle n'apparaît pas dans les
+diagrammes.
 
-Les colonnes de partage `source`, `author`, `updated_at` et `content_hash`, présentes dans
-toutes les tables à id du référentiel, sont résumées par la ligne `partage`.
+Les colonnes de partage `source`, `author`, `updated_at`, `content_hash` et `deleted`,
+présentes dans toutes les tables à id du référentiel, sont résumées par la ligne `partage`.
 
 ---
 
 ## 1. Vue d'ensemble
 
-Toutes les tables et toutes les clés étrangères, sans les colonnes. À gauche le
-référentiel partagé (ids UUID v5, identiques chez tous les joueurs), à droite les
-personnages (ids UUID v4, propres à chaque joueur).
+Toutes les tables et tous les liens, sans les colonnes. À gauche le référentiel partagé
+(ids UUID v5), à droite les personnages (ids UUID v4).
 
 ```mermaid
 classDiagram
@@ -63,17 +70,6 @@ namespace Referentiel {
 
 namespace Personnages {
     class character
-    class character_level
-    class character_skill
-    class character_feature
-    class character_language
-    class character_item
-    class character_item_property
-    class character_caster
-    class character_forbidden_school
-    class character_spell
-    class character_spell_slot
-    class character_modifier
 }
 
 skill *-- skill_synergy
@@ -94,43 +90,31 @@ spell_class_level --> classe
 item *-- weapon
 item *-- armor
 
-character --> race
-character *-- character_level
-character_level --> classe
-character *-- character_skill
-character_skill --> skill
-character *-- character_feature
-character_feature --> feature
-character *-- character_language
-character_language --> language
-character *-- character_item
-character_item --> item
-character_item *-- character_item_property
-character_item_property --> special_property
-character *-- character_caster
-character_caster --> classe
-character_caster --> spell_school
-character_caster *-- character_forbidden_school
-character_forbidden_school --> spell_school
-character_caster *-- character_spell
-character_spell --> spell
-character_caster *-- character_spell_slot
-character *-- character_modifier
+character ..> race
+character ..> classe
+character ..> skill
+character ..> feature
+character ..> language
+character ..> item
+character ..> special_property
+character ..> spell_school
+character ..> spell
 ```
 
 Ce qu'il faut en retenir :
 
-- **Les flèches vont toujours des personnages vers le référentiel, jamais l'inverse.**
-  On peut donc échanger le référentiel sans rien savoir des personnages, et un personnage
-  exporté doit emmener (ou trouver chez le destinataire) les éléments du référentiel
-  qu'il cite.
-- **Supprimer un personnage supprime tout ce qui lui appartient** (losanges pleins),
-  mais rien dans le référentiel.
-- **Un élément du référentiel utilisé par un personnage ne peut pas être supprimé**
-  (flèches pleines sans cascade) : SQLite refuse, tant que `PRAGMA foreign_keys = ON`.
+- **Les liens vont toujours des personnages vers le référentiel, jamais l'inverse.** On
+  peut donc échanger le référentiel sans rien savoir des personnages, et un personnage
+  exporté emmène les éléments du référentiel qu'il cite (section 5.4).
+- **Supprimer un personnage, c'est supprimer une ligne** : tout ce qui lui appartient est
+  dans son document.
+- **On ne supprime jamais une ligne du référentiel** : on la marque `deleted = 1`. Elle
+  disparaît des listes de choix, mais les personnages qui la citent la lisent toujours.
+  Aucune clé étrangère ne l'impose côté personnage : c'est une règle de l'application.
+- **Dans le référentiel, les clés étrangères restent actives** (`PRAGMA foreign_keys = ON`).
 - **`situation` reste isolée** : aucune clé étrangère ne la vise, elle n'est citée que
-  dans les textes `effects` (section 6). `special_property` n'est visée que par
-  `character_item_property`.
+  dans les textes `effects` (section 6). `special_property` n'est citée que par les objets
+  d'un personnage.
 
 ---
 
@@ -262,7 +246,7 @@ class_skill "0..*" --> "1" skill : skill_id
 
 `feature` regroupe les dons, les aptitudes de classe et les traits raciaux (`kind`). Une
 race les reçoit par `race_feature`, une classe par `class_feature` (avec le niveau et le
-rang), un personnage par `character_feature` (section 5).
+rang), un personnage par la liste `features` de son document (section 5).
 
 ---
 
@@ -366,116 +350,116 @@ item "1" *-- "0..1" armor : item_id
 `weapon` et `armor` sont des **extensions** de `item` (relation 1-1, même clé) : une épée
 longue a une ligne dans `item` et une dans `weapon`. `special_property` n'est reliée à
 aucun objet du référentiel : c'est l'objet **porté par un personnage** qui reçoit ses
-propriétés (`character_item_property`, section 5).
+propriétés (`items[].special_property_ids`, section 5).
 
 ---
 
-## 5. Personnages
+## 5. Personnages : le document JSON
 
-Les tables du référentiel apparaissent sans leurs colonnes, détaillées plus haut.
+### 5.1 La table
+
+```mermaid
+classDiagram
+class character {
+    TEXT id PK
+    TEXT data
+    TEXT name
+    TEXT created_at
+    TEXT updated_at
+}
+```
+
+| Colonne | Rôle |
+|---|---|
+| `id` | UUID v4 : deux joueurs peuvent avoir chacun leur « Gandalf » |
+| `data` | le document JSON ; la base vérifie seulement que c'est du JSON valide |
+| `name` | colonne générée, lue dans `data` (`$.name`) : l'écran de liste n'a pas à parser le document ; obligatoire |
+| `created_at`, `updated_at` | ISO 8601 UTC |
+
+Tout le reste (valeurs permises, ids, cohérence) est vérifié par l'application, à
+l'enregistrement et à l'import.
+
+### 5.2 La forme du document
+
+Les parties imbriquées (losanges pleins) sont des listes d'objets dans le document. Les
+pointillés sont des ids du référentiel, ou d'un autre objet du même document pour
+`container_id`. Les tables du référentiel apparaissent sans leurs colonnes.
 
 ```mermaid
 classDiagram
 direction LR
 
 class character {
-    TEXT id PK
-    TEXT name
-    TEXT player
-    TEXT race_id FK
-    TEXT alignment
-    TEXT deity
-    TEXT size_override
-    INTEGER age
-    TEXT gender
-    TEXT height
-    TEXT weight
-    INTEGER str_dex_con_int_wis_cha_score
-    INTEGER hp_current
-    INTEGER nonlethal_damage
-    INTEGER action_points
-    TEXT action_dice
-    TEXT damage_reduction
-    TEXT immunities
-    INTEGER coins_cp_sp_gp_pp
-    TEXT notes
-    TEXT created_at
-    TEXT updated_at
+    TEXT data
 }
-class character_level {
-    TEXT character_id PK FK
-    INTEGER level PK
-    TEXT class_id FK
-    INTEGER hp_roll
-    TEXT ability_increase
+class doc["document"] {
+    integer format
+    string name
+    string player
+    string race_id
+    string alignment
+    string deity
+    string size_override
+    integer age
+    string gender
+    string height
+    string weight
+    object abilities
+    integer hp_current
+    integer nonlethal_damage
+    integer action_points
+    string action_dice
+    string damage_reduction
+    string immunities
+    object coins
+    string notes
+    string[] language_ids
 }
-class character_skill {
-    TEXT character_id PK FK
-    TEXT skill_id PK FK
-    TEXT specialty PK
-    REAL ranks
-    INTEGER misc
+class doc_level["levels[]"] {
+    string class_id
+    integer hp_roll
+    string ability_increase
 }
-class character_feature {
-    TEXT character_id PK FK
-    TEXT feature_id PK FK
-    TEXT choice PK
-    INTEGER level_gained
-    TEXT origin
-    TEXT notes
+class doc_skill["skills[]"] {
+    string skill_id
+    string specialty
+    number ranks
+    integer misc
 }
-class character_language {
-    TEXT character_id PK FK
-    TEXT language_id PK FK
+class doc_feature["features[]"] {
+    string feature_id
+    string choice
+    integer level_gained
+    string origin
+    string notes
 }
-class character_item {
-    TEXT id PK
-    TEXT character_id FK
-    TEXT item_id FK
-    TEXT custom_name
-    INTEGER quantity
-    TEXT location
-    TEXT container_id FK
-    INTEGER equipped
-    INTEGER masterwork
-    INTEGER enhancement
-    REAL weight_kg
-    INTEGER value_cp
-    TEXT notes
-    INTEGER sort_order
+class doc_item["items[]"] {
+    string id
+    string item_id
+    string custom_name
+    integer quantity
+    string location
+    string container_id
+    boolean equipped
+    boolean masterwork
+    integer enhancement
+    number weight_kg
+    integer value_cp
+    string[] special_property_ids
+    string notes
 }
-class character_item_property {
-    TEXT character_item_id PK FK
-    TEXT special_property_id PK FK
+class doc_caster["casters[]"] {
+    string class_id
+    string specialty_school_id
+    string[] forbidden_school_ids
+    string[] spell_ids
+    integer[] slots_used
 }
-class character_caster {
-    TEXT character_id PK FK
-    TEXT class_id PK FK
-    TEXT specialty_school_id FK
-}
-class character_forbidden_school {
-    TEXT character_id PK FK
-    TEXT class_id PK FK
-    TEXT school_id PK FK
-}
-class character_spell {
-    TEXT character_id PK FK
-    TEXT class_id PK FK
-    TEXT spell_id PK FK
-}
-class character_spell_slot {
-    TEXT character_id PK FK
-    TEXT class_id PK FK
-    INTEGER spell_level PK
-    INTEGER used
-}
-class character_modifier {
-    TEXT id PK
-    TEXT character_id FK
-    TEXT effects
-    TEXT label
-    INTEGER active
-    INTEGER temporary
+class doc_modifier["modifiers[]"] {
+    string label
+    string effects
+    boolean active
+    boolean temporary
 }
 
 class race
@@ -488,61 +472,150 @@ class special_property
 class spell_school
 class spell
 
-character "0..*" --> "0..1" race : race_id
-character "1" *-- "0..*" character_level : character_id
-character_level "0..*" --> "1" classe : class_id
-character "1" *-- "0..*" character_skill : character_id
-character_skill "0..*" --> "1" skill : skill_id
-character "1" *-- "0..*" character_feature : character_id
-character_feature "0..*" --> "1" feature : feature_id
-character "1" *-- "0..*" character_language : character_id
-character_language "0..*" --> "1" language : language_id
-character "1" *-- "0..*" character_item : character_id
-character_item "0..*" --> "0..1" item : item_id
-character_item "0..1" o-- "0..*" character_item : container_id
-character_item "1" *-- "0..*" character_item_property : character_item_id
-character_item_property "0..*" --> "1" special_property : special_property_id
-character "1" *-- "0..*" character_caster : character_id
-character_caster "0..*" --> "1" classe : class_id
-character_caster "0..*" --> "0..1" spell_school : specialty_school_id
-character_caster "1" *-- "0..*" character_forbidden_school : character_id, class_id
-character_forbidden_school "0..*" --> "1" spell_school : school_id
-character_caster "1" *-- "0..*" character_spell : character_id, class_id
-character_spell "0..*" --> "1" spell : spell_id
-character_caster "1" *-- "0..10" character_spell_slot : character_id, class_id
-character "1" *-- "0..*" character_modifier : character_id
+character "1" *-- "1" doc : data
+doc "1" *-- "0..*" doc_level : levels
+doc "1" *-- "0..*" doc_skill : skills
+doc "1" *-- "0..*" doc_feature : features
+doc "1" *-- "0..*" doc_item : items
+doc "1" *-- "0..*" doc_caster : casters
+doc "1" *-- "0..*" doc_modifier : modifiers
+
+doc ..> race : race_id
+doc ..> language : language_ids
+doc_level ..> classe : class_id
+doc_skill ..> skill : skill_id
+doc_feature ..> feature : feature_id
+doc_item ..> item : item_id
+doc_item ..> doc_item : container_id
+doc_item ..> special_property : special_property_ids
+doc_caster ..> classe : class_id
+doc_caster ..> spell_school : specialty_school_id, forbidden_school_ids
+doc_caster ..> spell : spell_ids
 ```
+
+Exemple (les ids du référentiel sont écrits `race/halfelin` au lieu de leur UUID v5, pour
+la lecture) :
+
+```json
+{
+  "format": 1,
+  "name": "Lidda",
+  "player": "Gwen",
+  "race_id": "race/halfelin",
+  "alignment": "CB",
+  "deity": null,
+  "size_override": null,
+  "age": 32,
+  "gender": "F",
+  "height": "0,90 m",
+  "weight": "17 kg",
+  "abilities": { "str": 10, "dex": 15, "con": 14, "int": 12, "wis": 10, "cha": 8 },
+  "hp_current": 7,
+  "nonlethal_damage": 0,
+  "action_points": null,
+  "action_dice": null,
+  "damage_reduction": null,
+  "immunities": null,
+  "coins": { "cp": 0, "sp": 4, "gp": 12, "pp": 0 },
+  "notes": null,
+  "language_ids": ["language/commun", "language/halfelin"],
+  "levels": [
+    { "class_id": "class/roublard", "hp_roll": 6, "ability_increase": null }
+  ],
+  "skills": [
+    { "skill_id": "skill/deplacement-silencieux", "specialty": "", "ranks": 4, "misc": 0 },
+    { "skill_id": "skill/profession", "specialty": "marin", "ranks": 2, "misc": 0 }
+  ],
+  "features": [
+    { "feature_id": "feature/arme-de-predilection", "choice": "épée courte",
+      "level_gained": 1, "origin": "level", "notes": null }
+  ],
+  "items": [
+    { "id": "0b6f…", "item_id": "item/sac-a-dos", "custom_name": null, "quantity": 1,
+      "location": "dos", "container_id": null, "equipped": true, "masterwork": false,
+      "enhancement": 0, "weight_kg": null, "value_cp": null,
+      "special_property_ids": [], "notes": null },
+    { "id": "4c2e…", "item_id": "item/epee-courte", "custom_name": "Croc", "quantity": 1,
+      "location": "ceinture", "container_id": null, "equipped": true, "masterwork": false,
+      "enhancement": 1, "weight_kg": null, "value_cp": null,
+      "special_property_ids": ["special_property/de-feu"], "notes": null },
+    { "id": "9a71…", "item_id": "item/corde-en-soie", "custom_name": null, "quantity": 1,
+      "location": null, "container_id": "0b6f…", "equipped": false, "masterwork": false,
+      "enhancement": 0, "weight_kg": null, "value_cp": null,
+      "special_property_ids": [], "notes": null }
+  ],
+  "casters": [],
+  "modifiers": [
+    { "label": "Bénédiction", "effects": "attack+1:morale, saves+1:morale [contre la terreur]",
+      "active": true, "temporary": true }
+  ]
+}
+```
+
+### 5.3 Règles du document
+
+Elles remplacent les `CHECK` et les clés primaires des anciennes tables `character_*` ;
+c'est l'application qui les applique.
+
+| Champ | Règle |
+|---|---|
+| `format` | entier, version du document ; l'application écrit celle de `schema_info.character_format` et met à jour un document plus ancien à sa lecture |
+| `name` | obligatoire (la colonne `name` le refuse absent) |
+| `alignment` | `LB`, `NB`, `CB`, `LN`, `N`, `CN`, `LM`, `NM`, `CM`, ou `null` |
+| `size_override` | une taille de `race.size`, ou `null` = taille de la race |
+| `abilities` | `str`, `dex`, `con`, `int`, `wis`, `cha` : valeur tirée, avant race, niveaux et objets ; 10 par défaut |
+| `coins` | `cp`, `sp`, `gp`, `pp` : entiers, 0 par défaut |
+| `levels` | une entrée par niveau gagné, dans l'ordre : l'entrée *i* est le niveau global *i* + 1. `hp_roll` = dé de vie de ce niveau (max au niveau 1) ; `ability_increase` = `str` … `cha` aux niveaux 4, 8, 12…, sinon `null` |
+| `skills` | une entrée par couple (`skill_id`, `specialty`) ; `specialty` vaut `""` si sans objet ; `ranks` par pas de 0,5 (hors classe) |
+| `features` | une entrée par couple (`feature_id`, `choice`) ; `choice` vaut `""` si sans objet. Dons choisis, et aptitudes ou traits seulement s'ils portent un choix (Ennemi juré : orques) : les autres se déduisent de la race et des classes. `origin` : `level`, `class_bonus`, `race_bonus`, `other` |
+| `language_ids` | sans doublon |
+| `items` | `id` : UUID v4, unique dans le document ; `item_id` à `null` = objet libre, nommé par `custom_name` ; `container_id` = `id` d'un autre objet du document, ou `null` ; `weight_kg` à `null` = poids du référentiel ; `enhancement` de +1 à +5, 0 sinon. L'ordre de la liste est l'ordre d'affichage |
+| `casters` | une entrée par classe de lanceur, `class_id` sans doublon. `spell_ids` = sorts connus, vide pour une classe à `knows_all_spells = 1`. `slots_used` = 10 entiers ≥ 0, emplacements utilisés par niveau de sort (0 à 9) depuis le dernier repos ; le repos les remet à 0 |
+| `modifiers` | `effects` obligatoire, en forme canonique (`EFFETS.md`) |
+
+Un champ absent prend sa valeur par défaut (`null`, 0, `""` ou liste vide) : un document
+d'un format plus ancien reste lisible.
+
+Règle de fond, inchangée : **on stocke ce que le joueur choisit ou tire aux dés, jamais ce
+qui se calcule** (modificateurs, PV max, CA totale, sauvegardes, BBA, totaux de
+compétences, nombre d'emplacements de sorts…). La « valeur temporaire » d'une
+caractéristique est la valeur de base plus les `modifiers` actifs.
 
 Points de lecture :
 
-- **Les six caractéristiques sont des colonnes de `character`** (`str_score` …
-  `cha_score`), résumées ici en une ligne. La « valeur temporaire » de la fiche n'est pas
-  stockée : c'est la valeur de base plus les `character_modifier` actifs.
-- **`character_caster` est un intermédiaire** : les sorts connus, les emplacements
-  utilisés et les écoles interdites d'un personnage dépendent de la classe qui les lance
-  (un prêtre-magicien a deux listes). Leur clé étrangère est composée,
-  `(character_id, class_id)`.
-- **Personne ne prépare ses sorts** (règle maison). `character_spell` ne dit que « ce sort
-  est connu » ; `character_spell_slot` compte les emplacements utilisés par niveau de
-  sort depuis le dernier repos. Le nombre d'emplacements, lui, se calcule. Une classe à
-  `knows_all_spells = 1` (prêtre, druide) n'a pas de ligne dans `character_spell` : elle
-  connaît toute sa liste.
-- **`character_item` se contient lui-même** : `container_id` range un objet dans un sac.
-  Supprimer le sac ne supprime pas son contenu, qui se retrouve hors de tout récipient
-  (`SET NULL`).
-- **`character_item.item_id` est facultatif** : un objet peut être saisi librement, sans
-  entrée dans le référentiel (`custom_name`).
+- **`casters` est un intermédiaire** : sorts connus, emplacements utilisés et écoles
+  interdites dépendent de la classe qui lance (un prêtre-magicien a deux listes).
+- **Personne ne prépare ses sorts** (règle maison) : `spell_ids` dit seulement « ce sort
+  est connu ». Le nombre d'emplacements se calcule (`class_spell_slots`, sorts en bonus,
+  école de prédilection) ; seule l'utilisation se stocke.
+- **Un objet se range dans un autre** par `container_id`. Supprimer le sac remet son
+  contenu hors de tout récipient (`container_id` à `null`) : c'est à l'application de le
+  faire.
 
-`coins_cp_sp_gp_pp` résume les quatre colonnes `coins_cp`, `coins_sp`, `coins_gp` et
-`coins_pp`.
+### 5.4 Pourquoi les ids restent bons
+
+Rien dans la base ne relie le document au référentiel. Les ids tiennent par trois règles :
+
+1. **Saisie par listes de choix** : l'application ne propose que des ids existants et non
+   supprimés.
+2. **Jamais de suppression dans le référentiel** : `deleted = 1` retire l'élément des
+   listes de choix, mais un personnage qui le cite le lit toujours.
+3. **Un personnage s'exporte avec ce qu'il cite** : son document, plus les lignes du
+   référentiel visées par ses champs `*_id` et `*_ids` (et les liens qui les décrivent :
+   `weapon`, `armor`, `class_level`…), plus les situations citées par ses `modifiers`
+   (`EFFETS.md`). À l'import, le référentiel passe d'abord, le document ensuite.
+
+Filet de sécurité : un id qui ne se résout pas s'affiche « entrée inconnue », sans bloquer
+la fiche.
 
 ---
 
 ## 6. Les effets : des liens sans clé étrangère
 
-Cinq tables ont une colonne `effects`, écrite dans le langage décrit par `EFFETS.md`. Ces
-textes citent des compétences et des situations **par leur nom**, pas par leur id : SQLite
-ne peut pas vérifier ces liens, c'est l'analyseur Rust qui le fait, à chaque saisie et à
+Quatre tables du référentiel ont une colonne `effects`, et les `modifiers` d'un personnage
+un champ `effects` : tous sont écrits dans le langage décrit par `EFFETS.md`. Ces textes
+citent des compétences et des situations **par leur nom**, pas par leur id : SQLite ne
+peut pas vérifier ces liens, c'est l'analyseur des effets qui le fait, à chaque saisie et à
 chaque import.
 
 ```mermaid
@@ -561,8 +634,8 @@ class item {
 class special_property {
     TEXT effects
 }
-class character_modifier {
-    TEXT effects
+class doc_modifier["modifiers[] (personnage)"] {
+    string effects
 }
 class skill {
     TEXT name
@@ -575,19 +648,20 @@ race ..> skill : effects
 feature ..> skill : effects
 item ..> skill : effects
 special_property ..> skill : effects
-character_modifier ..> skill : effects
+doc_modifier ..> skill : effects
 race ..> situation : effects
 feature ..> situation : effects
 item ..> situation : effects
 special_property ..> situation : effects
-character_modifier ..> situation : effects
+doc_modifier ..> situation : effects
 ```
 
 Conséquences :
 
 - une compétence citée doit exister : sinon l'effet est refusé (`CIBLE_INCONNUE`) ;
 - une situation citée peut ne pas exister : elle devient une situation libre ;
-- supprimer ou renommer une compétence ou une situation ne prévient pas SQLite : c'est
-  l'application qui doit remettre en forme les textes qui la citent (`EFFETS.md`, 7.3) ;
+- renommer une compétence ou une situation ne prévient pas SQLite : c'est l'application
+  qui doit remettre en forme les textes qui la citent (`EFFETS.md`, 7.3), documents des
+  personnages compris ;
 - à l'import, compétences et situations passent avant les tables qui les citent
   (`EFFETS.md`, section 9).
